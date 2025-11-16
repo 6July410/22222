@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>前端连接测试</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 2rem auto;
+            padding: 1rem;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 0.8rem 1.5rem;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 0.5rem;
+        }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+        .result {
+            margin-top: 1rem;
+            padding: 1rem;
+            border-radius: 4px;
+            white-space: pre-wrap;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 0.5rem;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin: 1rem 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>🧪 前端连接测试</h2>
+        
+        <h3>步骤1：测试服务连接</h3>
+        <button onclick="testHealth()">测试健康检查</button>
+        <button onclick="testModels()">测试模型列表</button>
+        
+        <h3>步骤2：测试文档生成</h3>
+        <textarea id="testInput" placeholder="输入测试文本...">明天下午2点在会议室A开会，参会人员有张三、李四、王五。会议讨论项目进度，张三负责汇报。会议预计1小时。</textarea>
+        <br>
+        <button onclick="testGenerate()" id="generateBtn">生成测试文档</button>
+        
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script>
+        const BASE_URL = "http://127.0.0.1:5000";
+        
+        function showResult(message, type = "info") {
+            const resultDiv = document.getElementById("result");
+            resultDiv.textContent = message;
+            resultDiv.className = `result ${type}`;
+            resultDiv.style.display = "block";
+        }
+        
+        async function testHealth() {
+            showResult("正在测试健康检查...", "info");
+            try {
+                const response = await axios.get(`${BASE_URL}/health`, { timeout: 5000 });
+                if (response.status === 200) {
+                    const data = response.data;
+                    showResult(`✅ 健康检查成功！
+状态: ${data.status}
+Ollama: ${data.ollama}
+默认模型: ${data.default_model}`, "success");
+                }
+            } catch (error) {
+                showResult(`❌ 健康检查失败: ${error.message}`, "error");
+            }
+        }
+        
+        async function testModels() {
+            showResult("正在获取模型列表...", "info");
+            try {
+                const response = await axios.get(`${BASE_URL}/models`, { timeout: 5000 });
+                if (response.status === 200) {
+                    const data = response.data;
+                    let message = `✅ 模型列表获取成功！\n默认模型: ${data.default_model}\n\n已安装的模型:\n`;
+                    data.supported_models.forEach(model => {
+                        if (model.installed) {
+                            message += `- ${model.display}\n`;
+                        }
+                    });
+                    showResult(message, "success");
+                }
+            } catch (error) {
+                showResult(`❌ 获取模型列表失败: ${error.message}`, "error");
+            }
+        }
+        
+        async function testGenerate() {
+            const inputText = document.getElementById("testInput").value.trim();
+            const generateBtn = document.getElementById("generateBtn");
+            
+            if (!inputText) {
+                showResult("❌ 请输入测试文本", "error");
+                return;
+            }
+            
+            generateBtn.disabled = true;
+            generateBtn.textContent = "生成中...";
+            showResult("正在生成文档，请等待...", "info");
+            
+            try {
+                const response = await axios.post(`${BASE_URL}/generate-meeting-doc`, {
+                    input_text: inputText,
+                    model: "gemma3:4b"
+                }, {
+                    responseType: "blob",
+                    timeout: 120000
+                });
+                
+                if (response.status === 200) {
+                    // 下载文件
+                    const blob = new Blob([response.data], { 
+                        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `前端测试_${new Date().getTime()}.docx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    
+                    showResult(`✅ 文档生成成功！
+文件大小: ${response.data.size} 字节
+已自动下载到下载文件夹`, "success");
+                }
+            } catch (error) {
+                let errorMsg = "❌ 生成失败: ";
+                if (error.code === "ECONNABORTED") {
+                    errorMsg += "请求超时";
+                } else if (error.response) {
+                    errorMsg += `服务器错误 (${error.response.status})`;
+                } else {
+                    errorMsg += error.message;
+                }
+                showResult(errorMsg, "error");
+            } finally {
+                generateBtn.disabled = false;
+                generateBtn.textContent = "生成测试文档";
+            }
+        }
+        
+        // 页面加载时自动测试连接
+        window.addEventListener("load", function() {
+            console.log("页面加载完成，开始自动测试...");
+            setTimeout(testHealth, 1000);
+        });
+    </script>
+</body>
+</html>

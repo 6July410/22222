@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>会议信息提取与模板生成</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 2rem 1rem;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 2.5rem;
+        }
+        
+        h2 {
+            color: #333;
+            margin-bottom: 1.5rem;
+            font-size: 1.8rem;
+            text-align: center;
+        }
+        
+        .input-group {
+            margin-bottom: 1.5rem;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: #555;
+            font-weight: 500;
+        }
+        
+        select {
+            width: 100%;
+            padding: 0.8rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-family: inherit;
+            background: white;
+            cursor: pointer;
+            transition: border-color 0.3s;
+        }
+        
+        select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .model-info {
+            margin-top: 0.5rem;
+            padding: 0.5rem;
+            background: #f0f4ff;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            color: #555;
+            min-height: 20px;
+        }
+        
+        .model-info.not-installed {
+            background: #fff3cd;
+            color: #856404;
+        }
+        
+        textarea {
+            width: 100%;
+            height: 200px;
+            padding: 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-family: inherit;
+            resize: vertical;
+            transition: border-color 0.3s;
+        }
+        
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .char-count {
+            text-align: right;
+            color: #999;
+            font-size: 0.9rem;
+            margin-top: 0.5rem;
+        }
+        
+        .button-group {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr;
+            gap: 1rem;
+            margin-top: 1.5rem;
+        }
+        
+        button {
+            padding: 1rem 2rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        button:active:not(:disabled) {
+            transform: translateY(0);
+        }
+        
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        button.secondary {
+            background: #6c757d;
+        }
+        
+        button.secondary:hover:not(:disabled) {
+            box-shadow: 0 8px 20px rgba(108, 117, 125, 0.4);
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 1rem;
+        }
+        
+        .loading.active {
+            display: block;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .result {
+            margin-top: 2rem;
+            padding: 1rem;
+            border-radius: 8px;
+            display: none;
+        }
+        
+        .result.show {
+            display: block;
+        }
+        
+        .result.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        
+        .result.error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        
+        .result.info {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+        }
+        
+        .example {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .example h4 {
+            color: #667eea;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+        
+        .example p {
+            color: #666;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                padding: 1.5rem;
+            }
+            
+            h2 {
+                font-size: 1.5rem;
+            }
+            
+            .button-group {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>📝 会议信息提取与模板生成</h2>
+        
+        <div class="input-group">
+            <label for="modelSelect">选择AI模型</label>
+            <select id="modelSelect" onchange="updateModelInfo()">
+                <option value="">加载中...</option>
+            </select>
+            <div class="model-info" id="modelInfo"></div>
+        </div>
+        
+        <div class="input-group">
+            <label for="meetingText">会议相关文字</label>
+            <textarea 
+                id="meetingText" 
+                placeholder="例如：下周三下午三点，我想在公司三楼的大会议室开个会，讨论一下新产品的市场推广方案。参会人员包括市场部的张三、李四，还有技术部的王五。会议预计持续2小时。"
+                oninput="updateCharCount()"
+            ></textarea>
+            <div class="char-count">
+                <span id="charCount">0</span> 字
+            </div>
+        </div>
+        
+        <div class="button-group">
+            <button onclick="generateMeetingDoc()" id="generateBtn">
+                🚀 生成会议记录文档
+            </button>
+            <button onclick="loadExample()" class="secondary" id="exampleBtn">
+                � 加清载示例
+            </button>
+            <button onclick="clearInput()" class="secondary" id="clearBtn">
+                🗑️ 清空内容
+            </button>
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p style="margin-top: 1rem; color: #667eea;">正在生成文档，请稍候...</p>
+        </div>
+        
+        <div class="result" id="result"></div>
+        
+        <div class="example">
+            <h4>💡 输入提示</h4>
+            <p>
+                请尽量包含以下信息：<br>
+                • 时间和地点（如"下周三下午三点，公司三楼大会议室"）<br>
+                • 参会人员（如"市场部的李明、技术部的王磊"）<br>
+                • 会议议题和负责人（如"讨论产品方案，李明负责"）<br>
+                • 会前准备事项（如"准备相关数据"）<br>
+                • 会议时长（如"大概两个小时"）<br>
+                <br>
+                点击"加载示例"查看完整示例文本
+            </p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script>
+        // 全局变量存储模型信息
+        let modelsData = [];
+        let selectedModel = "";
+        
+        // 加载可用模型列表
+        async function loadModels() {
+            try {
+                const response = await axios.get("http://127.0.0.1:5000/models", {
+                    timeout: 5000
+                });
+                
+                modelsData = response.data.supported_models || [];
+                const defaultModel = response.data.default_model;
+                
+                const selectElement = document.getElementById("modelSelect");
+                selectElement.innerHTML = "";
+                
+                modelsData.forEach(model => {
+                    const option = document.createElement("option");
+                    option.value = model.name;
+                    option.textContent = model.display + (model.installed ? "" : " (未安装)");
+                    if (!model.installed) {
+                        option.disabled = true;
+                        option.style.color = "#999";
+                    }
+                    if (model.name === defaultModel) {
+                        option.selected = true;
+                        selectedModel = model.name;
+                    }
+                    selectElement.appendChild(option);
+                });
+                
+                updateModelInfo();
+            } catch (error) {
+                console.error("加载模型列表失败:", error);
+                document.getElementById("modelSelect").innerHTML = 
+                    '<option value="llama3">Llama 3 (默认)</option>';
+                selectedModel = "llama3";
+            }
+        }
+        
+        // 更新模型信息显示
+        function updateModelInfo() {
+            const selectElement = document.getElementById("modelSelect");
+            selectedModel = selectElement.value;
+            const modelInfoDiv = document.getElementById("modelInfo");
+            
+            const model = modelsData.find(m => m.name === selectedModel);
+            if (model) {
+                modelInfoDiv.textContent = model.description;
+                modelInfoDiv.className = model.installed ? "model-info" : "model-info not-installed";
+                if (!model.installed) {
+                    modelInfoDiv.textContent += " - 请先运行: ollama pull " + model.name;
+                }
+            } else {
+                modelInfoDiv.textContent = "";
+            }
+        }
+        
+        // 更新字符计数
+        function updateCharCount() {
+            const text = document.getElementById("meetingText").value;
+            document.getElementById("charCount").textContent = text.length;
+        }
+        
+        // 加载示例
+        function loadExample() {
+            const exampleText = `下周三下午三点，我想在公司三楼的大会议室开个会，参会的有市场部的李明、张娜，技术部的王磊，还有新来的实习生赵晓雨。会议主要讨三件事，一是讨论下季度的产品推广方案，特别是线上广告投放的预算分配，李明你准备下相关数据；二是同步下新版 APP 的研发进度，王磊负责这块；三是安排下月底的团建活动，张娜你牵头，大家看有想去近郊的民宿还是去爬山，赵晓雨可以多听听大家的意见。对了，会议大概开两个小时，记得提前把会议资料发到群里。`;
+            
+            document.getElementById("meetingText").value = exampleText;
+            updateCharCount();
+            hideResult();
+            showResult("✅ 已加载示例文本，可以直接生成或修改后生成", "info");
+        }
+        
+        // 清空输入
+        function clearInput() {
+            if (confirm("确定要清空所有内容吗？")) {
+                document.getElementById("meetingText").value = "";
+                updateCharCount();
+                hideResult();
+            }
+        }
+        
+        // 显示结果
+        function showResult(message, type = "info") {
+            const resultDiv = document.getElementById("result");
+            resultDiv.textContent = message;
+            resultDiv.className = `result show ${type}`;
+        }
+        
+        // 隐藏结果
+        function hideResult() {
+            const resultDiv = document.getElementById("result");
+            resultDiv.className = "result";
+        }
+        
+        // 显示/隐藏加载状态
+        function setLoading(isLoading) {
+            const loadingDiv = document.getElementById("loading");
+            const generateBtn = document.getElementById("generateBtn");
+            const clearBtn = document.getElementById("clearBtn");
+            
+            if (isLoading) {
+                loadingDiv.classList.add("active");
+                generateBtn.disabled = true;
+                clearBtn.disabled = true;
+                hideResult();
+            } else {
+                loadingDiv.classList.remove("active");
+                generateBtn.disabled = false;
+                clearBtn.disabled = false;
+            }
+        }
+        
+        // 生成会议文档
+        async function generateMeetingDoc() {
+            const inputText = document.getElementById("meetingText").value.trim();
+            
+            // 验证输入
+            if (!inputText) {
+                showResult("⚠️ 请输入会议相关文字！", "error");
+                return;
+            }
+            
+            if (inputText.length < 10) {
+                showResult("⚠️ 输入内容太短，请提供更详细的会议信息！", "error");
+                return;
+            }
+            
+            // 检查模型是否选择
+            if (!selectedModel) {
+                showResult("⚠️ 请选择AI模型！", "error");
+                return;
+            }
+
+            setLoading(true);
+
+            try {
+                // 调用后端接口，传递选择的模型
+                const response = await axios.post("http://127.0.0.1:5000/generate-meeting-doc", {
+                    input_text: inputText,
+                    model: selectedModel
+                }, { 
+                    responseType: "blob",
+                    timeout: 30000 // 30秒超时
+                });
+
+                // 下载生成的Word文件
+                const blob = new Blob([response.data], { 
+                    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                
+                // 使用时间戳生成文件名
+                const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, -5);
+                a.download = `会议记录_${timestamp}.docx`;
+                
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                showResult("✅ Word文档生成成功！文件已自动下载到您的下载文件夹。", "success");
+            } catch (error) {
+                console.error("生成失败：", error);
+                
+                let errorMessage = "❌ 生成失败：";
+                if (error.code === "ECONNABORTED") {
+                    errorMessage += "请求超时，请检查网络连接或稍后重试。";
+                } else if (error.response) {
+                    errorMessage += `服务器错误 (${error.response.status})`;
+                } else if (error.request) {
+                    errorMessage += "无法连接到服务器，请确保后端服务已启动（http://127.0.0.1:5000）";
+                } else {
+                    errorMessage += error.message;
+                }
+                
+                showResult(errorMessage, "error");
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        // 键盘快捷键支持
+        document.addEventListener("keydown", function(event) {
+            // Ctrl+Enter 生成文档
+            if (event.ctrlKey && event.key === "Enter") {
+                event.preventDefault();
+                generateMeetingDoc();
+            }
+            // Esc 清空结果
+            if (event.key === "Escape") {
+                hideResult();
+            }
+        });
+        
+        // 页面加载完成后初始化
+        window.addEventListener("load", async function() {
+            updateCharCount();
+            console.log("✅ 页面加载完成");
+            console.log("💡 提示：按 Ctrl+Enter 快速生成文档");
+            
+            // 加载模型列表
+            console.log("📦 正在加载模型列表...");
+            await loadModels();
+            console.log("✅ 模型列表加载完成");
+        });
+    </script>
+</body>
+</html>

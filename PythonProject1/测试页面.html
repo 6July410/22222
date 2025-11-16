@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>测试页面 - 会议记录生成</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 2rem;
+        }
+        .container {
+            max-width: 700px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            padding: 2rem;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        h2 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+        .status {
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        .status.success { background: #d4edda; color: #155724; }
+        .status.error { background: #f8d7da; color: #721c24; }
+        .status.info { background: #d1ecf1; color: #0c5460; }
+        textarea {
+            width: 100%;
+            height: 150px;
+            padding: 1rem;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1rem;
+            margin-bottom: 1rem;
+            resize: vertical;
+        }
+        button {
+            width: 100%;
+            padding: 1rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        button:hover { transform: translateY(-2px); }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 1rem 0;
+        }
+        .loading.active { display: block; }
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>🧪 测试页面 - 会议记录生成</h2>
+        
+        <div id="status" class="status info">
+            等待测试...
+        </div>
+        
+        <textarea id="input" placeholder="输入会议信息...">明天下午2点在会议室A开会，参会人员有张三、李四、王五。会议讨论项目进度，张三负责汇报。会议预计1小时。</textarea>
+        
+        <button onclick="testGenerate()" id="btn">🚀 测试生成文档</button>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p style="margin-top: 1rem; color: #667eea;">正在生成...</p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script>
+        const BASE_URL = "http://127.0.0.1:5000";
+        
+        function showStatus(message, type) {
+            const status = document.getElementById("status");
+            status.textContent = message;
+            status.className = `status ${type}`;
+        }
+        
+        async function testGenerate() {
+            const input = document.getElementById("input").value.trim();
+            const btn = document.getElementById("btn");
+            const loading = document.getElementById("loading");
+            
+            if (!input) {
+                showStatus("❌ 请输入会议信息", "error");
+                return;
+            }
+            
+            btn.disabled = true;
+            loading.classList.add("active");
+            showStatus("⏳ 正在生成文档...", "info");
+            
+            try {
+                const response = await axios.post(`${BASE_URL}/generate-meeting-doc`, {
+                    input_text: input
+                }, {
+                    responseType: "blob",
+                    timeout: 30000
+                });
+                
+                if (response.status === 200) {
+                    // 下载文件
+                    const blob = new Blob([response.data], { 
+                        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `测试_${new Date().getTime()}.docx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    
+                    showStatus(`✅ 生成成功！文件大小: ${response.data.size} 字节`, "success");
+                }
+            } catch (error) {
+                let msg = "❌ 生成失败: ";
+                if (error.code === "ECONNABORTED") {
+                    msg += "请求超时";
+                } else if (error.response) {
+                    msg += `服务器错误 (${error.response.status})`;
+                } else if (error.request) {
+                    msg += "无法连接到服务器";
+                } else {
+                    msg += error.message;
+                }
+                showStatus(msg, "error");
+                console.error(error);
+            } finally {
+                btn.disabled = false;
+                loading.classList.remove("active");
+            }
+        }
+        
+        // 页面加载时测试连接
+        window.addEventListener("load", async function() {
+            try {
+                const response = await axios.get(`${BASE_URL}/health`, { timeout: 3000 });
+                if (response.status === 200) {
+                    showStatus(`✅ 服务连接正常 | ${response.data.mode}`, "success");
+                }
+            } catch (error) {
+                showStatus("❌ 无法连接到服务器，请确保后端已启动", "error");
+            }
+        });
+    </script>
+</body>
+</html>
